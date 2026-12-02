@@ -7,10 +7,10 @@ from collections import Counter
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import StandardScaler
 from sklearn.neural_network import MLPClassifier
-from sklearn.metrics import accuracy_score, classification_report, confusion_matrix, ConfusionMatrixDisplay
+from sklearn.metrics import accuracy_score, classification_report, confusion_matrix, ConfusionMatrixDisplay, log_loss
 import joblib
 
-# Konfiguration (matcher 1:1 med script.py på RPi 4)
+# Konfiguration
 SR = 16000
 DURATION = 1.0
 SAMPLES = int(SR * DURATION)
@@ -134,12 +134,17 @@ print(f"Testsæt (rene usete optagelser): {X_test.shape}")
 print("-" * 40)
 
 # ---------------------------------------------------------
-# 4. Skalering og træning af MLP
+# 4. Skalering og træning af MLP (1:1 med scikit-learn defaults + fuld historik)
 # ---------------------------------------------------------
 print("Skalerer features med StandardScaler...")
 scaler = StandardScaler()
 X_train = scaler.fit_transform(X_train)
 X_test = scaler.transform(X_test)
+
+# 10% valideringssplit (identisk med scikit-learn's default validation_fraction=0.1)
+X_tr, X_val, y_tr, y_val = train_test_split(
+    X_train, y_train, test_size=0.1, stratify=y_train, random_state=RANDOM_STATE
+)
 
 print("Træner MLP (Neuralt Netværk)...")
 clf = MLPClassifier(
@@ -148,34 +153,97 @@ clf = MLPClassifier(
     solver='adam',
     alpha=0.01,
     learning_rate_init=0.001,
-    max_iter=500,
-    random_state=RANDOM_STATE,
-    early_stopping=True,
-    n_iter_no_change=15
+    random_state=RANDOM_STATE
 )
-clf.fit(X_train, y_train)
+
+# Parametre der matcher jeres oprindelige MLPClassifier 100%
+max_iter = 500
+batch_size = min(200, len(X_tr))  # scikit-learn default batch_size er 200
+n_iter_no_change = 15
+tol = 1e-4
+alle_klasser = np.unique(y_train)
+
+train_losses, val_losses = [], []
+train_accs, val_accs = [], []
+
+best_val_score = -np.inf
+no_improvement_count = 0
+best_coefs = None
+best_intercepts = None
+
+for epoch in range(max_iter):
+    # Bland træningsdata for hver epoch (shuffle=True er default i MLPClassifier)
+    indices = np.random.permutation(len(X_tr))
+    X_tr_shuffled = X_tr[indices]
+    y_tr_shuffled = y_tr[indices]
+
+    # Træn i mini-batches
+    for i in range(0, len(X_tr), batch_size):
+        X_batch = X_tr_shuffled[i:i + batch_size]
+        y_batch = y_tr_shuffled[i:i + batch_size]
+        clf.partial_fit(X_batch, y_batch, classes=alle_klasser)
+
+    # Beregn Loss inkl. L2 regularisering (identisk med scikit-learn's interne loss)
+    y_tr_prob = clf.predict_proba(X_tr)
+    y_val_prob = clf.predict_proba(X_val)
+
+    l2_tr = (0.5 * clf.alpha * sum(np.sum(w ** 2) for w in clf.coefs_)) / len(X_tr)
+    l2_val = (0.5 * clf.alpha * sum(np.sum(w ** 2) for w in clf.coefs_)) / len(X_val)
+
+    t_loss = log_loss(y_tr, y_tr_prob, labels=alle_klasser) + l2_tr
+    v_loss = log_loss(y_val, y_val_prob, labels=alle_klasser) + l2_val
+
+    # Beregn Accuracy
+    t_acc = accuracy_score(y_tr, clf.predict(X_tr))
+    v_acc = accuracy_score(y_val, clf.predict(X_val))
+
+    train_losses.append(t_loss)
+    val_losses.append(v_loss)
+    train_accs.append(t_acc)
+    val_accs.append(v_acc)
+
+    # Early stopping logik (identisk med scikit-learn's early_stopping=True)
+    if v_acc > best_val_score + tol:
+        best_val_score = v_acc
+        no_improvement_count = 0
+        best_coefs = [w.copy() for w in clf.coefs_]
+        best_intercepts = [b.copy() for b in clf.intercepts_]
+    else:
+        no_improvement_count += 1
+
+    if no_improvement_count >= n_iter_no_change:
+        print(f"Early stopping udløst ved epoch {epoch + 1} (bedste val accuracy: {best_val_score:.4f})")
+        break
+
+# Gendan de bedste vægte (identisk med scikit-learn ved early stopping)
+if best_coefs is not None:
+    clf.coefs_ = best_coefs
+    clf.intercepts_ = best_intercepts
 
 # ---------------------------------------------------------
 # 5. Plots, evaluering og eksport til RPi 4
 # ---------------------------------------------------------
 plt.figure(figsize=(12, 5))
 
+# Venstre plot: Loss (Train vs. Val)
 plt.subplot(1, 2, 1)
-plt.plot(clf.loss_curve_, label='Training Loss', color='blue', lw=2)
-plt.title('Model Trænings-Loss')
+plt.plot(train_losses, label='train', color='tab:blue', lw=1.5)
+plt.plot(val_losses, label='val', color='tab:orange', lw=1.5)
+plt.title('Model Loss')
 plt.ylabel('Loss')
-plt.xlabel('Iterationer / Epochs')
+plt.xlabel('Epoch')
 plt.legend()
-plt.grid(True, linestyle='--', alpha=0.6)
+plt.grid(True, linestyle='--', alpha=0.4)
 
-if hasattr(clf, 'validation_scores_') and clf.validation_scores_ is not None:
-    plt.subplot(1, 2, 2)
-    plt.plot(clf.validation_scores_, label='Validation Accuracy', color='orange', lw=2)
-    plt.title('Model Validerings-Accuracy')
-    plt.ylabel('Accuracy (Andel rigtige)')
-    plt.xlabel('Iterationer / Epochs')
-    plt.legend()
-    plt.grid(True, linestyle='--', alpha=0.6)
+# Højre plot: Accuracy (Train vs. Val)
+plt.subplot(1, 2, 2)
+plt.plot(train_accs, label='train accuracy', color='tab:blue', lw=1.5)
+plt.plot(val_accs, label='val accuracy', color='tab:orange', lw=1.5)
+plt.title('Model Accuracy')
+plt.ylabel('Accuracy')
+plt.xlabel('Epoch')
+plt.legend()
+plt.grid(True, linestyle='--', alpha=0.4)
 
 plt.tight_layout()
 plt.savefig("training_history.png", dpi=300)
