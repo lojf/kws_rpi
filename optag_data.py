@@ -4,18 +4,15 @@ import sounddevice as sd
 import numpy as np
 from scipy.io.wavfile import write
 
-# ---------------------------------------------------------
 # KONFIGURATION (Skal passe til jeres script.py)
-# ---------------------------------------------------------
 SR = 16000          # 16 kHz sample rate
 DURATION = 1.0      # 1.0 sekund pr. optagelse
-DEVICE_INDEX = 1 # Sæt til et tal (f.eks. 1 eller 2), hvis I vil tvinge en specifik USB-mikrofon
+DEVICE_INDEX = 1
 
 # Vælg den klasse I vil optage i øjeblikket:
 # Muligheder: "Lager_1", "Lager_2", "Stop", "Unknown", "Noise"
 VALGT_KLASSE = "Stop"
 
-# ---------------------------------------------------------
 GEM_MAPPE = f"./lyd_data/{VALGT_KLASSE}"
 os.makedirs(GEM_MAPPE, exist_ok=True)
 

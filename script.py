@@ -4,22 +4,18 @@ import numpy as np
 import librosa
 import sounddevice as sd
 
-# ==============================================================================
-# KONFIGURATION (Skal matche jeres script.py)
-# ==============================================================================
+# KONFIGURATION
 SR = 16000               # Sample rate i Hz
 DURATION = 1.0           # Buffer-størrelse (1 sekund)
 SAMPLES = int(SR * DURATION)
 N_MFCC = 13
 CONFIDENCE_THRESHOLD = 0.75  # Krav: 75% sikkerhed før en kommando udføres
 ENERGY_THRESHOLD = 0.015     # RMS energi-grænse (Energy Gate for at ignorere stilhed)
-DEVICE_INDEX = 1          # Sæt til f.eks. 1 eller 2 hvis specifik USB-mic ønskes
+DEVICE_INDEX = 1          
 
 KLASSER = ["Lager_1", "Lager_2", "Stop", "Unknown", "Noise"]
 
-# ==============================================================================
 # INDLÆS MODEL OG SCALER
-# ==============================================================================
 print("Indlæser kws_model.joblib...")
 model_data = joblib.load('kws_model.joblib')
 clf = model_data['model']
@@ -40,9 +36,7 @@ def audio_callback(indata, frames, time_info, status):
     audio_buffer = np.roll(audio_buffer, -frames)
     audio_buffer[-frames:] = indata[:, 0]
 
-# ==============================================================================
 # HOVED-LOOP (Sliding Window Inference)
-# ==============================================================================
 print("\n" + "="*50)
 print("  KWS STEMMESTYRING ER NULSTILLET OG LYTTER PÅ MIKROFON")
 print("="*50 + "\n")

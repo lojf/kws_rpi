@@ -47,9 +47,7 @@ def extract_mfcc(audio, sr=SR):
     return mfcc.flatten()
 
 
-# ---------------------------------------------------------
 # 1. Indlæs alle originale lydfiler først
-# ---------------------------------------------------------
 print("Indlæser originale lydfiler fra ./lyd_data/ ...")
 
 X_raw = []
@@ -91,16 +89,12 @@ for k, v in sorted(Counter(y_raw).items()):
     print(f" - {klasser[k]}: {v} filer")
 print("-" * 40)
 
-# ---------------------------------------------------------
 # 2. Split i træning og test FØR data augmentation
-# ---------------------------------------------------------
 X_train_audio, X_test_audio, y_train_raw, y_test = train_test_split(
     X_raw, y_raw, test_size=TEST_SIZE, stratify=y_raw, random_state=RANDOM_STATE
 )
 
-# ---------------------------------------------------------
 # 3. Feature-ekstraktion + Augmentation (kun på træningssæt)
-# ---------------------------------------------------------
 print("Udtrækker MFCC-features (augmenterer kun træningssættet)...")
 
 X_train = []
@@ -133,9 +127,7 @@ print(f"Træningssæt efter augmentation: {X_train.shape}")
 print(f"Testsæt (rene usete optagelser): {X_test.shape}")
 print("-" * 40)
 
-# ---------------------------------------------------------
 # 4. Skalering og træning af MLP (1:1 med scikit-learn defaults + fuld historik)
-# ---------------------------------------------------------
 print("Skalerer features med StandardScaler...")
 scaler = StandardScaler()
 X_train = scaler.fit_transform(X_train)
@@ -156,9 +148,9 @@ clf = MLPClassifier(
     random_state=RANDOM_STATE
 )
 
-# Parametre der matcher jeres oprindelige MLPClassifier 100%
+# Parametre der matcher oprindelige MLPClassifier 100%
 max_iter = 500
-batch_size = min(200, len(X_tr))  # scikit-learn default batch_size er 200
+batch_size = min(200, len(X_tr))  
 n_iter_no_change = 15
 tol = 1e-4
 alle_klasser = np.unique(y_train)
@@ -172,7 +164,6 @@ best_coefs = None
 best_intercepts = None
 
 for epoch in range(max_iter):
-    # Bland træningsdata for hver epoch (shuffle=True er default i MLPClassifier)
     indices = np.random.permutation(len(X_tr))
     X_tr_shuffled = X_tr[indices]
     y_tr_shuffled = y_tr[indices]
@@ -220,9 +211,7 @@ if best_coefs is not None:
     clf.coefs_ = best_coefs
     clf.intercepts_ = best_intercepts
 
-# ---------------------------------------------------------
 # 5. Plots, evaluering og eksport til RPi 4
-# ---------------------------------------------------------
 plt.figure(figsize=(12, 5))
 
 # Venstre plot: Loss (Train vs. Val)
